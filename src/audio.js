@@ -89,6 +89,12 @@ export class Radio{
       const p=pitch([76,79,81,84,88,91,93,96][Math.floor(streak/3)%8])
       chirp(p,.157,.123);chirp(p*1.498,.116,.048,'sine',0,.037)
     }
+    if(type==='warning'){
+      for(const delay of [0,.23]){
+        chirp(466,.32,.177,'triangle',449,delay)
+        chirp(622,.32,.129,'triangle',610,delay)
+      }
+    }
     if(type==='slide')chirp(383,.15,.09,'triangle',67)
     if(type==='jump')chirp(290,.237,.15,'sine',948)
     if(type==='lane')chirp(373,.073,.056,'triangle',647)

@@ -18,6 +18,7 @@ const sky=Array.from(document.querySelectorAll('.sky'))
 const backs=new Map(),models=new Map()
 let selected=clamp(parseInt(read('cast'))||0,0,4),best=Number(read('best'))||0
 let renderer,stage,track,current,run,modal='',mode='home',w=1,h=1
+let detail=1,slowFrames=0,fastFrames=0,dirty=true
 let time=0,prev=0,acc=0,dead=0,toast=0,record=false,drag=null,alive=true,stamp=0
 const putSky=i=>sky.forEach((el,n)=>el.style.opacity=i===n?'1':'0')
 function soundUI(){
@@ -37,7 +38,7 @@ function setMode(next){
   $('hud').hidden=next==='home'
   $('guide').hidden=next!=='home'
   $('hold').hidden=next==='home'||next==='over'
-  if(next==='home')resize()
+  if(next==='home'||next==='run')resize()
 }
 function fetchDoll(i){
   if(!backs.has(i))backs.set(i,doll(i).then(d=>{models.set(i,d);return d}).catch(e=>{backs.delete(i);throw e}))
@@ -64,6 +65,7 @@ async function pick(i,quiet=false){
     if(token!==stamp||mode!=='home')return
     current=d
     stage.show(d,selected)
+    dirty=true
     loading(false)
   }catch(e){
     if(token!==stamp)return
@@ -90,7 +92,9 @@ function resize(){
   const rect=$('scene').getBoundingClientRect()
   w=Math.floor(rect.width)||1;h=Math.floor(rect.height)||1
   const cap=Math.max(.75,Math.sqrt(2320000/(w*h)))
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.8,cap))
+  const ratio=Math.min(devicePixelRatio||1,1.8,cap)*(mode==='home'?1:detail)
+  if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio)
+  dirty=true
   renderer.setSize(w,h,false)
   if(mode==='home')stage?.layout(w,h,$('cast').getBoundingClientRect())
 }
@@ -104,6 +108,7 @@ function notify(event,o){
     showToast(areas[o]+'  ✦')
     putSky(o)
   }
+  if(event==='warning'&&!run.boost)showToast('列车驶来 · '+['走左道','走中道','走右道'][o.route+1],1.63)
   if(event==='magnet')showToast('磁力吸附  +9s')
   if(event==='shield')showToast('护盾就绪')
   if(event==='break')showToast('护盾抵挡了一次撞击')
@@ -129,21 +134,27 @@ function hud(){
   text('zone',areas[run.area])
   const fill=run.boost?run.boost/5.4:run.charge/CHARGE
   $('bar').style.width=(fill*100).toFixed(1)+'%'
-  text('powerLabel',run.boost?'冲刺 '+Math.ceil(run.boost)+'s':'电台充能')
+  text('powerLabel',run.boost?'冲刺 '+Math.ceil(run.boost)+'s':run.charge>=CHARGE?'登顶冲刺':'电台充能')
   $('magnet').hidden=!run.magnet
   $('shield').hidden=!run.shield
   $('streak').hidden=run.streak<6
   if(run.magnet)text('magnet','磁铁 '+Math.ceil(run.magnet)+'s')
   if(run.streak>=6)text('streak',run.streak+' 连击')
   let hint=''
-  if(mode==='run'&&run.d<148){
+  if(mode==='run'&&run.d<168){
     const row=run.rows.find(o=>o.d>run.d)
-    if(row&&(row.d-run.d)/run.speed<1.68){
-      const hints=touch.matches?['↑  上滑跳跃','↓  下滑穿过','←  左滑变道','沿蓝色斜坡上行']:['↑  跳过路栏','↓  滑过闸门','←  向左变道','沿蓝色斜坡上行']
-      if(row.id===3||row.id===2&&run.lane!==-1||row.id<2&&run.lane===0)hint=hints[row.id]
+    const seconds=row?(row.d-run.d)/run.speed:Infinity
+    if(row&&seconds<1.67){
+      const hints=touch.matches?['↑  现在上滑','↓  现在下滑','←  左滑变道','双层坡道 · 沿星碟上行']:['↑  现在跳跃','↓  现在滑铲','←  向左变道','双层坡道 · 沿星碟上行']
+      if(row.id===3||row.id===2&&run.lane!==-1)hint=hints[row.id]
+      if(row.id<2&&run.lane===0){
+        hint=seconds<.59?hints[row.id]:row.id===0?'前方路栏 · 准备跳跃':'前方闸门 · 准备滑铲'
+        if(row.id===0&&!run.onGround||row.id===1&&run.slide>0)hint=''
+      }
     }
   }
-  text('hint',hint)
+  $('hint').classList.toggle('now',hint.includes('现在'))
+  text('hint',run.charge>=CHARGE?'登顶后自动冲刺':hint)
 }
 function begin(){
   if(!current||$('start').disabled)return
@@ -155,6 +166,7 @@ function begin(){
   run=new Run(Math.floor(Math.random()*0xffffffff),notify)
   run.start()
   acc=0;dead=0;drag=null;prev=performance.now()
+  slowFrames=fastFrames=0
   b.classList.remove('fever')
   putSky(0)
   hud()
@@ -203,6 +215,7 @@ function openPanel(kind){
   $('dismiss').hidden=kind==='over'||kind==='gpu'
   $('veil').hidden=false
   $('panel').scrollTop=0
+  drag=null
   $('home').inert=true
   $('utilities').inert=true
   if(kind==='over'){
@@ -211,7 +224,7 @@ function openPanel(kind){
     text('meters',Math.floor(run.d)+' m')
     text('discs',run.discs)
     text('combo',run.bestStreak)
-    text('advice',{low:'碰到了路栏，试试在靠近橙色箭头时跳起。',gate:'遇到粉色下箭头时，向下滑过闸门。',wall:'红叉封住了前路，看准空隙左右变道。',deck:'从斜坡的蓝色坡脚跑上高台。'}[run.cause])
+    text('advice',{low:'碰到了路栏，试试在靠近橙色箭头时跳起。',gate:'遇到粉色下箭头时，向下滑过闸门。',wall:'红叉封住了前路，看准空隙左右变道。',deck:'从斜坡的蓝色坡脚跑上高台。',train:'列车会迎面驶来，看到警示灯后提前变道。'}[run.cause])
   }
   $('primary').focus({preventScroll:true})
 }
@@ -288,7 +301,7 @@ function inputs(){
   addEventListener('pointercancel',()=>drag=null)
   addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
   addEventListener('blur',pause)
-  addEventListener('resize',resize)
+  addEventListener('resize',()=>{drag=null;resize()})
   addEventListener('contextmenu',e=>e.preventDefault())
   $('scene').addEventListener('webglcontextlost',e=>{
     e.preventDefault()
@@ -297,15 +310,28 @@ function inputs(){
     openPanel('gpu')
   })
 }
+// A sustained drop in rate sheds GPU load. Restore detail after a longer stable interval.
+function budget(dt){
+  if(run.time<.5||dt<=0)return
+  if(dt>.032){slowFrames+=1;fastFrames=0}
+  else{slowFrames=Math.max(0,slowFrames-1);fastFrames=dt<.019?fastFrames+1:0}
+  let next=detail
+  if(slowFrames>=13)next=Math.max(.66,detail-.17)
+  if(fastFrames>228)next=Math.min(1,detail+.17)
+  if(next!==detail){detail=next;slowFrames=fastFrames=0;resize()}
+}
 function frame(now){
   if(!alive)return
   const dt=clamp((now-prev)/1000,0,.106)
   prev=now
   time+=dt
+  if((document.hidden||modal||mode==='home'&&motion.matches)&&!dirty){requestAnimationFrame(frame);return}
+  dirty=false
   if(mode==='home'){
     stage.draw(renderer,time,dt,motion.matches)
   }else{
     if(mode==='run'){
+      budget(dt)
       acc+=dt
       while(acc>=STEP&&run.state==='run'){run.step();acc-=STEP}
       if((toast-=dt)<=0)text('cue','')

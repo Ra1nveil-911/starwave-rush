@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {palettes,paint,roadTexture,signTexture,facadeTexture,shadowTexture,blockTexture} from './paint.js'
-import {LANE,DISTRICT,clamp,topOf} from './run.js'
+import {LANE,DISTRICT,clamp,topOf,front,RISE,SLOPE,PITCH} from './run.js'
 import {light} from './doll.js'
 const {cos,sin,abs,PI}=Math, TAU=2*PI
 const pale=0xfff9ed,mint=0x7efcfb,rose=0xff6eae,lemon=0xffdf52,blue=0x5348a8
@@ -98,6 +98,10 @@ export class Highway{
     for(const type of ['wall','low','gate'])g.type(type,new T.PlaneGeometry(),{map:blockTexture(type)},32)
     for(let i=0;i<6;i++)g.type('sign'+i,new T.PlaneGeometry(),{map:signTexture(i)},35)
     for(let i=0;i<3;i++)g.type('shops'+i,new T.PlaneGeometry(),{map:facadeTexture(i)},56)
+    g.type('trainLED',new T.PlaneGeometry(),{map:paint(384,96,c=>{
+      c.fillStyle='#33205d';c.fillRect(0,0,384,96)
+      c.fillStyle='#ffff99';c.font='bold 62px Fredoka,sans-serif';c.textAlign='center';c.fillText('★  EXPRESS',192,70)
+    })},8)
     this.roadMaps=[0,1,2].map(roadTexture)
     this.tiles=g.type('road',new T.PlaneGeometry(1,1,1,100),{map:this.roadMaps[0]},1)
     this.area=-1
@@ -152,7 +156,8 @@ export class Highway{
     put('sea',p.water,0,-3.8,-51,140,146,1,0,-PI/2)
     // Street furniture and repeating architecture in absolute world space.
     const k=Math.floor(r.d/6)
-    for(let j=k-1;j<k+17;j++){
+    const far=this.lite?12:17
+    for(let j=k-1;j<k+far;j++){
       const z=r.d-j*6,area=(Math.floor(Math.max(0,j*6)/DISTRICT))%3
       const pal=palettes[area]
       for(let s of [-1,1]){
@@ -230,7 +235,7 @@ export class Highway{
           put('globe',pal.tree,x,1.56,z+1.1,1.13,1.16,1.17)
         }
       }
-      if(j%10===0&&j>0){
+      if(j%10===0&&j>0&&z<4.1){
         for(const s of [-1,1]){
           put('block',pal.side,s*4.92,3.34,z,.41,7.79,.61)
           put('small',p.rail,s*4.92,3.62,z+.335,.18,7.09,.1)
@@ -252,8 +257,9 @@ export class Highway{
     const put=this.g.put.bind(this.g)
     for(let o of r.items){
       if(o.used)continue
-      let x=o.x,z=r.d-o.d,y=o.y
-      if(z>5.7+o.span||z< -90||(o.type==='gate'&&z>1.3&&abs(o.x-r.x)<1.4))continue
+      let x=o.x,z=r.d-front(o,r.d),y=o.y
+      if(z>5.7+o.span||z< -90)continue
+      if((o.type==='gate'||o.type==='wall'||o.type==='train')&&z>o.span+.48&&abs(o.x-r.x)<1.41)continue
       switch(o.type){
         case 'wall':{
           put('round',0x822854,x,1.53,z-1.49,2.32,3.08,3.03)
@@ -274,25 +280,87 @@ export class Highway{
         }
         case 'gate':{
           for(let s of [-1,1]){
-            put('round',0xc42269,x+s*1.099,1.044,z-.194,.216,2.09,.42)
-            put('small',0xffb3d1,x+s*1.101,.51,z+.031,.113,.913,.036)
+            put('round',0xc42269,x+s*1.099,1.162,z-.194,.216,2.326,.42)
+            put('small',0xffb3d1,x+s*1.101,.683,z+.031,.113,1.22,.036)
             put('block',0xa7316d,x+s*1.1,.086,z-.194,.35,.17,.85)
           }
-          put('round',0x9a2468,x,1.645,z-.28,2.499,1.075,.633)
-          put('gate',0xffffff,x,1.626,z+.061,2.419,1.03,.012)
-          put('small',0xffe9ed,x,1.122,z+.003,2.204,.045,.159)
+          put('round',0x9a2468,x,1.958,z-.28,2.499,1.075,.633)
+          put('gate',0xffffff,x,1.946,z+.061,2.419,1.03,.012)
+          put('small',0xffe9ed,x,1.44,z+.003,2.204,.045,.159)
+          break
+        }
+        case 'train':{
+          const limit=Math.max(-62,z-14.7)
+          const mid=(limit+Math.min(z+29,4.8))*.5
+          const len=Math.min(z+29,4.8)-limit
+          const alert=Math.sin(t*18)>-.1
+          if(len>0)for(const s of [-1,1]){
+            put('ramp',0x594588,x+s*.816,.026,mid,.155,.046,len)
+            put('ramp',alert?0xff506c:0xffbb52,x+s*.816,.057,mid,.103,.023,len)
+          }
+          if(z<0&&z>-45){
+            for(let j=1;j<5;j++){
+              let zz=z+j*4
+              if(zz>=2)continue
+              for(const s of [-1,1])put('small',alert?0xff4e64:0xffc664,x+s*.252,.034,zz,.16,.021,.658,-s*.96)
+            }
+          }
+          for(let i=0;i<2;i++){
+            const f=z-i*7.38
+            put('round',0x5641a0,x,.424,f-3.54,2.235,.794,7.129)
+            put('round',0xfef1ff,x,1.502,f-3.55,2.332,2.443,7.164)
+            put('round',0xad86ef,x,2.688,f-3.59,2.123,.37,6.81)
+            put('round',0x6f65c9,x,2.892,f-3.92,1.27,.235,3.26)
+            for(const s of [-1,1]){
+              put('small',0xf75199,x+s*1.165,.906,f-3.568,.06,.29,5.987)
+              put('small',0xa788fd,x+s*1.168,1.117,f-3.568,.06,.084,5.99)
+              for(let q=0;q<4;q++){
+                const wz=f-1.284-q*1.48
+                put('round',0x392d77,x+s*1.166,1.842,wz,.064,1.094,1.295)
+                put('small',0x98eeff,x+s*1.203,1.883,wz,.029,.838,1.108)
+                put('small',0xffffff,x+s*1.22,2.172,wz,.013,.084,1.108)
+              }
+            }
+          }
+          put('round',0xfc82b6,x,1.44,z-.318,2.349,2.458,.91)
+          put('round',0x443572,x,1.836,z+.106,2.135,1.284,.262)
+          put('round',0x539ee5,x,1.796,z+.203,1.985,.89,.133)
+          put('small',0x8eeeff,x,2.065,z+.274,1.83,.152,.026)
+          put('small',0x453175,x,1.775,z+.282,.058,.952,.057)
+          put('round',0x372666,x,2.54,z+.129,1.513,.445,.136)
+          put('trainLED',0xffffff,x,2.544,z+.205,1.428,.367,.013)
+          put('round',0xffedf8,x,.84,z+.151,2.285,.7,.45)
+          put('round',0x65409e,x,.343,z+.168,2.24,.308,.372)
+          for(const s of [-1,1]){
+            put('round',0x422669,x+s*.741,.82,z+.353,.602,.357,.126)
+            put('lamp',alert?0xfffdac:0xffcf5f,x+s*.741,.82,z+.42,.476,.233,.061)
+            put('lamp',0xff344a,x+s*.924,2.567,z+.18,.166)
+            put('small',0xffffff,x+s*.46,1.607,z+.303,.727,.041,.056,0,0,.19*s)
+          }
+          put('ring',0xfd4686,x,.907,z+.41,.706)
+          put('star',0xffb113,x,.912,z+.413,.268,.268,.198)
           break
         }
         case 'deck':{
-          const a=Math.atan(1.44/5.8)
-          put('ramp',0x527ce5,x,.564,z-2.9,2.45,.30,6,0,a)
-          put('ramp',0x73cafb,x,.61,z-12.2,2.45,1.65,12.8)
-          put('ramp',0x5374cd,x,1.431,z-12.2,1.95,.031,12.8)
-          for(let s of [-1,1]){
-            put('block',0x92fbff,x+s*1.11,.73,z-2.91,.19,.05,5.97,0,a)
-            put('ramp',mint,x+s*1.11,1.479,z-12.2,.19,.068,12.8)
-            for(let i=1;i<5;i++){
-              put('small',pale,x+s*.333,.306*i+.044,z-1.218*i,.166,.04,.813,-s*1.02,a*.52,-s*a*.91)
+          const a=Math.atan(RISE/SLOPE)
+          const levels=o.levels||1
+          for(let j=0;j<levels;j++){
+            const bz=z-j*PITCH,base=j*RISE,len=(j===levels-1?12.8:PITCH-SLOPE),center=bz-SLOPE-len/2
+            const trim=j?0xffdf6b:mint
+            put('ramp',j?0x954de1:0x527ce5,x,base+.564,bz-2.9,2.45,.30,6,0,a)
+            if(j)put('ramp',0x6763d6,x,.637,bz-2.9,2.406,1.52,5.86)
+            put('ramp',j?0xbd88f8:0x73cafb,x,.61+base/2,center,2.45,1.65+base,len)
+            put('ramp',j?0x813fc7:0x5374cd,x,base+1.431,center,1.95,.031,len)
+            for(let s of [-1,1]){
+              put('block',trim,x+s*1.11,base+.73,bz-2.91,.19,.05,5.97,0,a)
+              put('ramp',trim,x+s*1.11,base+1.479,center,.19,.068,len)
+              for(let i=1;i<5;i++){
+                put('small',pale,x+s*.333,base+.306*i+.054,bz-1.218*i,.166,.042,.813,s*1.02,a*.52,s*a*.91)
+              }
+              if(j)for(let i=0;i<3;i++){
+                put('small',lemon,x+s*1.134,base+1.54,bz-6.41-i*4.19,.128,.21,.128)
+                put('star',lemon,x+s*1.134,base+1.784,bz-6.41-i*4.19,.188,.188,.143)
+              }
             }
           }
           break
@@ -351,21 +419,21 @@ export class Highway{
     const lean=this.tilt
     const h=run*(.071*abs(sin(w))-.024)-impact*.071
     doll.scale.setScalar(.626)
-    doll.position.set(r.x,r.y+h-.091*sliding+.08*fast,0)
+    doll.position.set(r.x,r.y+h-.144*sliding+.08*fast,0)
     doll.rotation.set(0,PI-lean*.26,0)
     p.body.position.y=.82-.13*sliding
-    p.body.rotation.set(.166+.16*jump-.075*fast-.99*sliding-1.14*fall,.076*step*run,-.048*step*run+.16*lean+.18*fall)
-    p.head.rotation.set(-.109+.033*cos(2*w)*run+.44*sliding+.06*jump,-.067*step*run,.035*sin(w+.53)*run-.065*lean)
+    p.body.rotation.set(.166+.16*jump-.075*fast-1.18*sliding-1.14*fall,.076*step*run,-.048*step*run+.16*lean+.18*fall)
+    p.head.rotation.set(-.109+.033*cos(2*w)*run+.37*sliding+.06*jump,-.067*step*run,.035*sin(w+.53)*run-.065*lean)
     p.eyes.scale.y=1
     for(const s of [-1,1]){
       const side=s<0?'L':'R'
       const f=step*s,back=cos(w)*s
       p['arm'+side].rotation.set(f*.85*run-.18+.3*sliding+(up?.24*s:0),-.11*s,s*(.181+.16*abs(step)*run+.37*sliding+jump*.69+fast*.34+fall*.65))
       p['wrist'+side].rotation.set(-.66-.29*run-.16*back*run+.54*fast,0,0)
-      p['leg'+side].rotation.set(-f*.89*run-.16-.38*run*.26-.96*sliding+(up?.63*s-.47:0)-.32*fall,0,s*(.08+.1*jump))
+      p['leg'+side].rotation.set(-f*.89*run-.16-.38*run*.26-.72*sliding+(up?.63*s-.47:0)-.32*fall,0,s*(.08+.1*jump))
       p['knee'+side].rotation.set((.12+Math.max(0,-back)*1.29)*run+.21*sliding+(up?.76+.43*s:0)+fall*.39,0,0)
       const tail=p['tail'+side]
-      if(tail)tail.rotation.set(.23+sin(w*2+.35)*.104*run+jump*.14+.72*sliding,0,(.067+.08*cos(w)*run+.063*jump)*s+lean*.17)
+      if(tail)tail.rotation.set(.23+sin(w*2+.35)*.104*run+jump*.14+1.15*sliding,0,(.067+.08*cos(w)*run+.063*jump)*s+lean*.17)
     }
     const g=this.g
     let floor=0
@@ -385,6 +453,8 @@ export class Highway{
     const cam=this.camera, t=r.time
     const mobile=clamp((1.15-ratio)/.72,0,1)
     this.turn.value=(this.reduced?.33:1)*(.0035*sin(r.d*.0088)+.0019*sin(r.d*.018))
+    this.lite=render.getPixelRatio()<Math.min(1,devicePixelRatio)*.92
+    this.scene.fog.far=this.lite?71:97
     this.g.start()
     this.streets(r,t)
     this.furniture(r,t)

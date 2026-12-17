@@ -14,7 +14,16 @@ export function random(seed) {
 }
 export const speedAt=d=>12.4+13.1*(1-Math.exp(-d/889))
 const lanes=[-1,0,1]
-export const topOf=(o,d)=>o.type==='deck'?clamp((d-o.d)/5.8,0,1)*1.44:0
+export const RISE=1.44, PITCH=14, SLOPE=5.8
+export function topOf(o,d){
+  if(o.type!=='deck')return 0
+  let height=0
+  for(let j=0;j<(o.levels||1);j++)height+=RISE*clamp((d-o.d-j*PITCH)/SLOPE,0,1)
+  return height
+}
+// The encounter point stays fixed for the generator. The train is moving
+// towards that point at 60 percent of the runner's current speed.
+export const front=(o,d)=>o.type==='train'?o.d+(o.d-d)*.6:o.d
 export class Run {
   constructor(seed=Date.now(),notify=()=>{}){
     this.seed=seed
@@ -54,15 +63,16 @@ export class Run {
     const r=this.rnd,id=this.sequence++,d=this.rowD,prev=this.route
     const level=clamp(d/1200,0,1)
     const vel=speedAt(d)
-    const span=18.6
+    let levels=1
+    const express=id===2||id>4&&id%5===2
     let route=prev
     let action='free'
     let gift=''
     let kinds=['free','free','free']
     if(id===0)action='low'
     if(id===1)action='gate'
-    if(id===2){route=-1;kinds=['free','wall','wall']}
-    if(id===3){action='deck';gift='magnet';kinds=['free','low','free']}
+    if(id===2){route=-1;kinds=['free','train','wall']}
+    if(id===3){action='deck';levels=2;gift='magnet';kinds=['free','low','free']}
     if(id>3){
       if(r()<.69){
         const candidates=lanes.filter(n=>Math.abs(n-prev)===1)
@@ -77,25 +87,39 @@ export class Run {
       }
       if(route!==prev && action==='free')kinds[prev+1]='wall'
       if(kinds.every(x=>x==='free')&&action==='free')kinds[(route+2)%3]='wall'
-      if(id%10===6)gift='shield'
+      if(id%6===3&&!express)action='deck'
+      if(action==='deck')levels=id%6===3?2:r()<.54?2:1
+      if(express){
+        if(route===prev)route=prev===0?(r()<.5?-1:1):0
+        kinds[prev+1]='train'
+        action='free'
+        if(d>850&&r()<.32){
+          for(let l of lanes)if(l!==route)kinds[l+1]='train'
+        }
+      }
       if(id%10===1)gift='magnet'
       if(id%10===8)gift='star'
+      if(id%18===10)gift='shield'
     }
     kinds[route+1]=action
-    const row={id,d,route,action,kinds}
+    const span=18.6+(levels-1)*PITCH
+    const row={id,d,route,action,kinds,levels,express}
     this.rows.push(row)
     for(let l of lanes){
       const type=kinds[l+1]
       if(type==='free')continue
-      const o=this.add(type,l,d,0,type==='deck'?span:type==='wall'?2.96:type==='low'?.42:.52)
+      const o=this.add(type,l,d,0,type==='deck'?span:type==='train'?14.7:type==='wall'?2.96:type==='low'?.42:.52)
       o.row=id
+      if(type==='deck')o.levels=levels
     }
     const interval=vel*(1.68-.55*level+r()*.23)
-    const space=action==='deck'?span+interval:interval
+    const space=action==='deck'?span+interval:express?interval+9.2:interval
     // Floating records draw the ideal jump curve. A gap after each obstacle
     // leaves room for landing or changing lane.
     const a=id===0?12:Math.max(this.lastEnd+5,d-vel*.82)
     let first=a
+    const deck={type:'deck',d,levels}
+    if(action==='low'&&gift)this.add(gift,route,d-vel*.54,1)
     if(action==='low'){
       for(let j=-3;j<=3;j++){
         const off=j*.102
@@ -104,11 +128,11 @@ export class Run {
       for(let k=first;k<d-vel*.306-1.9;k+=3.05)this.add('disc',route,k,.86)
     }else{
       let end=action==='deck'?d+span-1:d+3
-      let pickupD=action==='deck'?d+9:d-4
-      if(gift)this.add(gift,route,pickupD,action==='deck'?2.42:1.02)
+      let pickupD=action==='deck'?d+(levels-1)*PITCH+9:d-4
+      if(gift)this.add(gift,route,pickupD,action==='deck'?topOf(deck,pickupD)+.98:1.02)
       for(let k=first;k<end;k+=2.94){
         if(gift&&Math.abs(k-pickupD)<2)continue
-        const elev=action==='deck'?clamp((k-d)/5.8,0,1)*1.44:0
+        const elev=action==='deck'?topOf(deck,k):0
         this.add('disc',route,k,elev+(action==='gate'&&Math.abs(k-d)<3?.51:.86))
       }
     }
@@ -151,11 +175,9 @@ export class Run {
       this.bestStreak=Math.max(this.streak,this.bestStreak)
       this.bonus+=10*(this.boost>0?3:this.streak>=12?2:1)
       this.notify('disc',o)
-      if(this.boost<=0&&++this.charge>=CHARGE){
-        this.boost=5.4
-        this.charge=0
-        this.slide=this.vy=this.queue=0
-        this.notify('fever')
+      if(this.boost<=0){
+        this.charge=Math.min(CHARGE,this.charge+1)
+        this.releaseCharge()
       }
     }else{
       if(o.type==='magnet')this.magnet=9
@@ -163,6 +185,14 @@ export class Run {
       if(o.type==='star')this.bonus+=500
       this.notify(o.type,o)
     }
+  }
+  releaseCharge(){
+    if(this.charge<CHARGE)return
+    if(this.items.some(o=>o.type==='deck'&&o.levels===2&&Math.abs(this.x-o.x)<1.23&&this.d>=o.d-4&&this.d<o.d+PITCH+SLOPE+3.5))return
+    this.boost=5.4
+    this.charge=0
+    this.slide=this.vy=this.queue=0
+    this.notify('fever')
   }
   hit(o){
     if(this.safe>0||this.boost>0||o.used)return
@@ -190,6 +220,7 @@ export class Run {
     }
     this.speed=speedAt(this.d)*(this.boost?1.33:1)
     this.d+=dt*this.speed
+    if(this.charge>=CHARGE)this.releaseCharge()
     this.swing+=dt*(11+this.speed*.27)
     const area=Math.floor(this.d/DISTRICT)%3
     if(this.area!==area){this.area=area;this.notify('area',area)}
@@ -205,7 +236,7 @@ export class Run {
       if(this.state!=='run')return
     }
     if(this.boost){
-      this.y+=(2.85-this.y)*Math.min(1,dt*10.5)
+      this.y+=(3.48-this.y)*Math.min(1,dt*10.5)
       this.onGround=false
       this.vy=0
     }else{
@@ -227,7 +258,12 @@ export class Run {
     }
     for(const o of this.items){
       if(o.used||o.type==='deck')continue
-      const dz=o.d-this.d,ax=Math.abs(o.x-this.x)
+      const dz=front(o,this.d)-this.d,ax=Math.abs(o.x-this.x)
+      if(o.type==='train'&&!o.warned&&dz<this.speed*1.6*(o.row===2?1.46:1.92)&&dz>0){
+        o.warned=true
+        const row=this.rows.find(v=>v.id===o.row)
+        if(row&&!row.warned){row.warned=true;this.notify('warning',row)}
+      }
       if(o.span){
         if(dz>.29||dz< -o.span-.17||ax>1.08||this.safe||this.boost)continue
         if(o.type==='low'&&this.y>.72)continue
