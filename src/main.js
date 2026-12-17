@@ -253,11 +253,18 @@ function inputs(){
   $('audio').onclick=sound
   $('hold').onclick=pause
   $('start').onclick=begin
-  $('guide').onclick=()=>openPanel('help')
+  const showHelp=()=>{if(!modal&&mode==='home')openPanel('help')}
+  $('guide').onclick=showHelp
+  $('guide').onpointerup=e=>{
+    if(e.pointerType==='touch'&&e.isPrimary){
+      const box=e.currentTarget.getBoundingClientRect()
+      if(e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>=box.top&&e.clientY<=box.bottom)showHelp()
+    }
+  }
   $('dismiss').onclick=cancel
   $('primary').onclick=confirm
   $('secondary').onclick=home
-  $('veil').onclick=e=>{if(e.target===$('veil')&&modal==='help')closePanel()}
+  $('veil').onpointerdown=e=>{if(e.target===$('veil')&&modal==='help')closePanel()}
   const keyMap={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'slide',KeyA:'left',KeyD:'right',KeyW:'jump',KeyS:'slide',Space:'jump'}
   addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return
