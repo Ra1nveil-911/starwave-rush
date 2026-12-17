@@ -74,9 +74,11 @@ export class Radio{
       if([0,3,6,8,11,14].includes(beat))this.tone(pitch(bass-12+(beat===3||beat===11?12:0)),.33,.201,'triangle',0,d)
       if([2,7,10,13].includes(beat))chord.forEach((n,i)=>this.tone(pitch(n-12),.365,.039,'triangle',0,d+i*.008))
       if([0,3,5,7,10,12,14].includes(beat)){
-        const a=[2,1,3,1,0,2,1,0,3,2,1,3,2,0,3,0][beat]
+        const a=[2,1,3,1,0,2,1,0,3,2,1,3,2,0,3,0][(beat+2*zone)%16]
         const n=chord[(a+(bar%2))%4]+(fever||bar===7?12:0)
-        this.tone(pitch(n),.34,.065,zone===1?'triangle':'sine',0,d)
+        this.tone(pitch(n),zone===4?.49:.34,.065,zone===1||zone===5?'triangle':'sine',0,d)
+        if(zone===3||zone===4)this.tone(pitch(n+12),.27,.024,'sine',0,d+.11)
+        if(zone===5)this.tone(pitch(n-12),.233,.039,'triangle',pitch(n),d+.063)
         this.tone(pitch(n+12),.117,.018,'sine',0,d+.007)
       }
       this.next+=60/(fever?146:132)/4
@@ -88,6 +90,10 @@ export class Radio{
     if(type==='disc'){
       const p=pitch([76,79,81,84,88,91,93,96][Math.floor(streak/3)%8])
       chirp(p,.157,.123);chirp(p*1.498,.116,.048,'sine',0,.037)
+    }
+    if(type==='feature'){
+      chirp(659,.15,.085,'sine',787)
+      chirp(988,.18,.089,'sine',0,.097)
     }
     if(type==='warning'){
       for(const delay of [0,.23]){

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Run,LANE,CHARGE,front,topOf} from '../src/run.js'
+import {Run,LANE,CHARGE,front,FLIGHT} from '../src/run.js'
 function training(){
   const r=new Run(19)
   r.start()
@@ -37,7 +37,7 @@ test('two climbs with a landing and a delayed boost at the summit',()=>{
   assert.equal(r.y,2.88)
   assert.equal(r.boost,0)
   until(r,27)
-  assert.ok(r.boost>5)
+  assert.ok(r.boost>FLIGHT-.25&&r.boost<=FLIGHT)
 })
 test('18 row shield interval and a clear route on all express rows',()=>{
   const r=new Run(939)

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {palettes,paint,roadTexture,signTexture,facadeTexture,shadowTexture,blockTexture} from './paint.js'
-import {LANE,DISTRICT,clamp,topOf,front,RISE,SLOPE,PITCH} from './run.js'
+import {LANE,DISTRICT,clamp,topOf,front,RISE,SLOPE,PITCH,districtAt,movingX} from './run.js'
+import {landmarks, drawSpecial} from './districts.js'
 import {light} from './doll.js'
 const {cos,sin,abs,PI}=Math, TAU=2*PI
 const pale=0xfff9ed,mint=0x7efcfb,rose=0xff6eae,lemon=0xffdf52,blue=0x5348a8
@@ -41,6 +42,7 @@ class DrawList{
       `)
     }
     const mesh=new T.InstancedMesh(geo,m,count)
+    mesh.name=id
     mesh.frustumCulled=false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.setColorAt(0,color.setHex(0xffffff))
@@ -63,7 +65,7 @@ class DrawList{
   finish(){
     for(const m of Object.values(this.pools)){
       if(!(m.visible=m.count>0))continue
-      if(m.count>m.instanceMatrix.count)throw new Error('scene capacity')
+      if(m.count>m.instanceMatrix.count)throw new Error('scene capacity '+m.name+' '+m.count+'/'+m.instanceMatrix.count)
       m.instanceColor.clearUpdateRanges()
       m.instanceColor.addUpdateRange(0,m.count*3)
       m.instanceColor.needsUpdate=true
@@ -86,7 +88,7 @@ export class Highway{
     g.type('small',new T.BoxGeometry(),{},1400)
     g.type('round',new RoundedBoxGeometry(1,1,1,1,.134),{lit:true},340)
     g.type('globe',new T.SphereGeometry(.5,12,8),{lit:true},510)
-    g.type('lamp',new T.SphereGeometry(.5,10,6),{},255)
+    g.type('lamp',new T.SphereGeometry(.5,10,6),{},650)
     g.type('disc',new T.CylinderGeometry(.5,.5,1,24),{lit:true},236)
     g.type('ring',new T.TorusGeometry(.46,.05,5,32),{},260)
     g.type('star',star(),{},250)
@@ -96,13 +98,14 @@ export class Highway{
     g.type('ramp',new T.BoxGeometry(1,1,1,1,1,10),{lit:true},50)
     g.type('sea',new T.PlaneGeometry(1,1,1,25),{},2)
     for(const type of ['wall','low','gate'])g.type(type,new T.PlaneGeometry(),{map:blockTexture(type)},32)
-    for(let i=0;i<6;i++)g.type('sign'+i,new T.PlaneGeometry(),{map:signTexture(i)},35)
+    g.type('cone',new T.ConeGeometry(.5,1,7),{lit:true},340)
+    for(let i=0;i<9;i++)g.type('sign'+i,new T.PlaneGeometry(),{map:signTexture(i)},35)
     for(let i=0;i<3;i++)g.type('shops'+i,new T.PlaneGeometry(),{map:facadeTexture(i)},56)
     g.type('trainLED',new T.PlaneGeometry(),{map:paint(384,96,c=>{
       c.fillStyle='#33205d';c.fillRect(0,0,384,96)
       c.fillStyle='#ffff99';c.font='bold 62px Fredoka,sans-serif';c.textAlign='center';c.fillText('★  EXPRESS',192,70)
     })},8)
-    this.roadMaps=[0,1,2].map(roadTexture)
+    this.roadMaps=palettes.map((_,i)=>i===0?roadTexture(0):null)
     this.tiles=g.type('road',new T.PlaneGeometry(1,1,1,100),{map:this.roadMaps[0]},1)
     this.area=-1
     this.fx=[]
@@ -146,6 +149,7 @@ export class Highway{
     const put=g.put.bind(g)
     if(this.area!==r.area){
       this.area=r.area
+      this.roadMaps[r.area]??=roadTexture(r.area)
       this.tiles.material.map=this.roadMaps[r.area]
       this.scene.fog.color.setHex(p.fog)
     }
@@ -158,7 +162,7 @@ export class Highway{
     const k=Math.floor(r.d/6)
     const far=this.lite?12:17
     for(let j=k-1;j<k+far;j++){
-      const z=r.d-j*6,area=(Math.floor(Math.max(0,j*6)/DISTRICT))%3
+      const z=r.d-j*6,area=districtAt(j*6,r.startArea)
       const pal=palettes[area]
       for(let s of [-1,1]){
         const x=s*4.455
@@ -169,6 +173,10 @@ export class Highway{
         for(let q of [-1.51,1.51]){
           put('block',pal.side,x,.435,z+q,.15,.64,.15)
           put('small',pale,x,.771,z+q,.23,.111,.206)
+        }
+        if(area>=3){
+          landmarks(put,area,j,s,z,t,this.reduced)
+          continue
         }
         if(j%3===1){
           put('block',pal.side,s*4.9,1.96,z,.119,4.19,.133)
@@ -245,7 +253,7 @@ export class Highway{
         put('block',pal.side,0,6.45,z,10.32,.51,.52)
         put('small',pal.rail,0,6.44,z+.29,10.23,.113,.09)
         put('round',0xffffff,0,6.48,z,3.96,2.07,.83)
-        put('sign'+[0,3,4][area],0xffffff,0,6.48,z+.428,3.7,1.88,.03)
+        put('sign'+[0,3,4,6,7,8][area],0xffffff,0,6.48,z+.428,3.7,1.88,.03)
         for(let i=0;i<10;i++){
           const x=(i<5?-1:1)*(2.05+(i%5)*.564)
           put('lamp',i%2?lemon:pale,x,6.07,z,.22)
@@ -257,9 +265,13 @@ export class Highway{
     const put=this.g.put.bind(this.g)
     for(let o of r.items){
       if(o.used)continue
-      let x=o.x,z=r.d-front(o,r.d),y=o.y
+      let x=movingX(o,r.d),z=r.d-front(o,r.d),y=o.y
       if(z>5.7+o.span||z< -90)continue
       if((o.type==='gate'||o.type==='wall'||o.type==='train')&&z>o.span+.48&&abs(o.x-r.x)<1.41)continue
+      if(o.special){
+        drawSpecial(put,o,x,z,t,this.reduced)
+        continue
+      }
       switch(o.type){
         case 'wall':{
           put('round',0x822854,x,1.53,z-1.49,2.32,3.08,3.03)

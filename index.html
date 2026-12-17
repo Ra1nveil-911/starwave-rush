@@ -9,8 +9,8 @@
 <link rel="icon" href="./assets/icon.svg">
 <link rel="preload" href="./assets/sky0.webp" as="image">
 <link rel="preload" href="./assets/fredoka.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css?v=4">
-<script defer src="./app.js?v=4"></script>
+<link rel="stylesheet" href="./style.css?v=5">
+<script defer src="./app.js?v=5"></script>
 </head>
 <body data-screen="home">
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -28,10 +28,11 @@
   <symbol id="note" viewBox="0 0 64 64"><path d="M24 47V17L55 8v32M24 26l31-9" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="16" cy="49" rx="12" ry="9" transform="rotate(-23 16 49)" fill="currentColor"/><ellipse cx="47" cy="41" rx="12" ry="9" transform="rotate(-23 47 41)" fill="currentColor"/></symbol>
  </defs>
 </svg>
-<div id="skies" aria-hidden="true"><div class="sky s0"></div><div class="sky s1"></div><div class="sky s2"></div></div>
+<div id="skies" aria-hidden="true"><div class="sky s0"></div><div class="sky s1"></div><div class="sky s2"></div><div class="sky s3"></div><div class="sky s4"></div><div class="sky s5"></div></div>
 <canvas id="scene" aria-label="星轨电台 3D 跑道"></canvas>
 <section id="home" aria-label="选择角色">
   <div class="recordStat"><svg><use href="#cup"/></svg><div><small>最高分</small><b id="best">0</b></div></div>
+  <div class="routeWrap"><button id="routes" aria-label="选择起点街区" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 5 9 2l6 3 6-3v17l-6 3-6-3-6 3ZM9 2v17m6 3V5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span><small>起点</small><b id="origin">云朵商街</b></span><svg><use href="#right"/></svg></button></div>
   <div id="cast">
     <div class="halo"></div>
     <div class="orbit ring-a"></div><div class="orbit ring-b"></div>
@@ -59,7 +60,7 @@
 <div id="hud" hidden>
   <div id="scores"><b id="score">0</b><span id="distance">0 m</span></div>
   <div id="power"><div class="count"><span class="coin"><svg><use href="#star"/></svg></span><b id="collected">0</b></div><div class="meter"><div id="bar"></div></div><small id="powerLabel">电台充能</small></div>
-  <div id="zone"></div><div id="buffs"><span id="shield" hidden>护盾</span><span id="magnet" hidden></span><span id="streak" hidden></span></div>
+  <div id="zone"><span id="zoneName"></span><span id="distanceNext"></span><i id="zoneBar"></i></div><div id="buffs"><span id="shield" hidden>护盾</span><span id="magnet" hidden></span><span id="streak" hidden></span></div>
   <div id="hint"></div>
   <div id="cue" role="status" aria-live="polite"></div>
   <div id="zoom"></div>
@@ -74,11 +75,15 @@
     <button class="round" id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
     <div class="badge"><img src="./assets/icon.svg" alt=""></div>
     <h2 id="headline"></h2>
+    <div id="network" hidden>
+      <div id="districts" role="group" aria-label="起点街区"></div>
+      <p>每 360 米进入下一站，跑完六站后继续循环。</p>
+    </div>
     <div id="manual" hidden>
       <div class="how"><kbd>← →</kbd><strong>左右滑动</strong><span>变道避开红叉</span></div>
-      <div class="how"><kbd>↑</kbd><strong>向上滑</strong><span>跳过橙色路栏</span></div>
-      <div class="how"><kbd>↓</kbd><strong>向下滑</strong><span>滑过粉色闸门</span></div>
-      <p>列车驶来时及时变道。沿星碟登上双层高架，收集 32 枚自动腾空冲刺。蓝色护盾抵挡一次撞击，粉色磁铁能吸取邻道星碟。</p>
+      <div class="how"><kbd>↑</kbd><strong>向上滑</strong><span>跳过上箭头</span></div>
+      <div class="how"><kbd>↓</kbd><strong>向下滑</strong><span>滑过下箭头</span></div>
+      <p>列车驶来时及时变道。沿星碟登上双层高架，集齐 56 枚星碟飞行 4.5 秒。蓝色护盾抵挡一次撞击，粉色磁铁能吸取邻道星碟。</p>
       <p class="muted">空格跳跃 · Esc 暂停或继续 · 碰撞后可重试</p>
     </div>
     <div id="result" hidden>

@@ -2,7 +2,10 @@ import * as T from 'three'
 export const palettes=[
   {road:'#91b8f0',tile:'#adcaf9',side:'#6c73c8',rim:'#faf0ff',edge:'#ff88c0',rail:'#80eeff',fog:0xffdef9,water:0x87d4f8,sign:'#fb599d',glass:'#78ccfe',roof:0xffcfec,tree:0xffa7cd},
   {road:'#c199e6',tile:'#dbb6e7',side:'#8561bd',rim:'#fff6c8',edge:'#ff805e',rail:'#ffe473',fog:0xffdeca,water:0xffafcd,sign:'#fd7965',glass:'#99b8f6',roof:0xffde86,tree:0x65e3cc},
-  {road:'#47438a',tile:'#5a53a1',side:'#2c286c',rim:'#9fdaff',edge:'#fb48ba',rail:'#59faff',fog:0xb173e0,water:0x6644ab,sign:'#ec41ba',glass:'#615ac4',roof:0xaf8bef,tree:0xb964ec}
+  {road:'#47438a',tile:'#5a53a1',side:'#2c286c',rim:'#9fdaff',edge:'#fb48ba',rail:'#59faff',fog:0xb173e0,water:0x6644ab,sign:'#ec41ba',glass:'#615ac4',roof:0xaf8bef,tree:0xb964ec},
+  {road:'#e493b5',tile:'#ffbfc8',side:'#a14c88',rim:'#fffcf0',edge:'#ef5686',rail:'#ffeb9b',fog:0xffdace,water:0xffbcae,roof:0xffe8ba,tree:0xffafcd},
+  {road:'#427ec3',tile:'#83d6ec',side:'#2f518d',rim:'#f0fffd',edge:'#79f5e6',rail:'#88ffff',fog:0x8fddf5,water:0x45afcc,roof:0xddffff,tree:0x72bfda},
+  {road:'#282566',tile:'#5146a1',side:'#271a4a',rim:'#c9a1ff',edge:'#ffad47',rail:'#fe82e4',fog:0x8461c8,water:0x3e2380,roof:0xc282f6,tree:0xb385fc}
 ]
 export function paint(w,h,draw){
   const canvas=document.createElement('canvas')
@@ -52,6 +55,29 @@ export function roadTexture(area){
           rect(c,a,y+234,4,4,'#3334793a',2)
         }
       }
+      if(area>=3){
+        c.save()
+        c.globalAlpha=.28
+        c.translate(x+158,235)
+        if(area===3){
+          for(let i=0;i<5;i++){
+            c.rotate(Math.PI*2/5)
+            c.fillStyle='#fffcdb';c.beginPath();c.ellipse(0,37,18,32,0,0,Math.PI*2);c.fill()
+          }
+        }else if(area===4){
+          for(let i=0;i<6;i++){
+            c.rotate(Math.PI/3)
+            rect(c,-3,0,6,70,'white')
+            poly(c,[-3,44,-25,59,-25,52,-3,37],'white')
+            poly(c,[3,44,25,59,25,52,3,37],'white')
+          }
+        }else {
+          c.strokeStyle='#e4cdff';c.lineWidth=6
+          c.beginPath();c.arc(0,0,42,0,Math.PI*2);c.stroke()
+          c.beginPath();c.ellipse(0,0,77,19,-.38,0,Math.PI*2);c.stroke()
+        }
+        c.restore()
+      }
       for(let t of [0,45]){
         poly(c,[x+119,536+t,x+160,505+t,x+201,536+t,x+201,555+t,x+160,525+t,x+119,555+t],'#ffffff55')
       }
@@ -73,7 +99,8 @@ export function roadTexture(area){
 export function signTexture(kind){
   const signs=[
     ['#fa579d','#ffe6fa','POP!','STARWAVE RADIO'],['#6952e8','#99f4ff','DISCO','WAVE  •  98.5'],['#ff8762','#fff2bd','SODA','SWEET CLUB'],
-    ['#298cd2','#cbfff0','바다','OCEAN DRIVE'],['#ce4ebf','#ffe5fc','서울','NIGHT MARKET'],['#6953d7','#fff5f9','MIX 05','PLAY YOUR SONG']
+    ['#298cd2','#cbfff0','바다','OCEAN DRIVE'],['#ce4ebf','#ffe5fc','서울','NIGHT MARKET'],['#6953d7','#fff5f9','MIX 05','PLAY YOUR SONG'],
+    ['#fd5b86','#fff9e8','POST','CHERRY MAIL'],['#2276b8','#a4ffef','ICE','POLAR PORT'],['#893dea','#fff48e','LUNA','ORBIT PARK']
   ]
   return paint(512,256,(c,w,h)=>{
     const [a,b,u,v]=signs[kind]

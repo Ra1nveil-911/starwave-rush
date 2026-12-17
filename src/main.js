@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {Run,CHARGE,STEP,areas,clamp} from './run.js'
+import {Run,CHARGE,FLIGHT,STEP,areas,clamp,specials,DISTRICT} from './run.js'
 import {doll} from './doll.js'
 import {Stage} from './stage.js'
 import {Highway} from './world.js'
@@ -15,12 +15,34 @@ const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const touch=matchMedia('(pointer:coarse)')
 const radio=new Radio(read('sound')!=='off')
 const sky=Array.from(document.querySelectorAll('.sky'))
+const direct=new URLSearchParams(location.search).get('start')
+let origin=clamp((direct?Number.parseInt(direct,10)-1:parseInt(read('origin'),10))||0,0,areas.length-1)
+let pending=origin
 const backs=new Map(),models=new Map()
 let selected=clamp(parseInt(read('cast'))||0,0,4),best=Number(read('best'))||0
 let renderer,stage,track,current,run,modal='',mode='home',w=1,h=1
 let detail=1,slowFrames=0,fastFrames=0,dirty=true
 let time=0,prev=0,acc=0,dead=0,toast=0,record=false,drag=null,alive=true,stamp=0
 const putSky=i=>sky.forEach((el,n)=>el.style.opacity=i===n?'1':'0')
+function highlightRoute(i){
+  pending=i
+  Array.from($('districts').children).forEach((el,j)=>el.setAttribute('aria-pressed',String(j===i)))
+}
+function routeMenu(){
+  areas.forEach((name,i)=>{
+    const btn=document.createElement('button')
+    btn.type='button'
+    btn.className='stationTile'
+    btn.dataset.station=i+1
+    btn.setAttribute('aria-label',name)
+    btn.innerHTML='<span style="background-image:url(./assets/sky'+i+'.webp)"><em>0'+(i+1)+'</em></span><b>'+name+'</b><small>'+specials[i].name+'</small>'
+    btn.onclick=()=>{highlightRoute(i);radio.fx('select')}
+    $('districts').append(btn)
+  })
+  text('origin',areas[origin])
+  putSky(origin)
+  $('routes').onclick=()=>{highlightRoute(origin);openPanel('routes')}
+}
 function soundUI(){
   $('audio').querySelector('use').setAttribute('href',radio.enabled?'#sound':'#mute')
   $('audio').setAttribute('aria-label',radio.enabled?'关闭声音':'打开声音')
@@ -108,6 +130,11 @@ function notify(event,o){
     showToast(areas[o]+'  ✦')
     putSky(o)
   }
+  if(event==='feature'){
+    const f=specials.find(v=>v.key===o.special)
+    const note=f.action==='wall'?'留意黄线':f.action==='low'?'准备跳跃':'准备滑铲'
+    showToast(f.name+' · '+note,1.04)
+  }
   if(event==='warning'&&!run.boost)showToast('列车驶来 · '+['走左道','走中道','走右道'][o.route+1],1.63)
   if(event==='magnet')showToast('磁力吸附  +9s')
   if(event==='shield')showToast('护盾就绪')
@@ -131,8 +158,11 @@ function hud(){
   text('score',format(run.score))
   text('distance',Math.floor(run.d)+' m')
   text('collected',run.discs)
-  text('zone',areas[run.area])
-  const fill=run.boost?run.boost/5.4:run.charge/CHARGE
+  text('zoneName',areas[run.area])
+  const toNext=Math.ceil(DISTRICT-run.d%DISTRICT)
+  text('distanceNext',toNext<63?'→ '+areas[(run.area+1)%areas.length]+' '+toNext+' m':'剩 '+toNext+' m')
+  $('zoneBar').style.transform='scaleX('+((run.d%DISTRICT)/DISTRICT).toFixed(3)+')'
+  const fill=run.boost?run.boost/FLIGHT:run.charge/CHARGE
   $('bar').style.width=(fill*100).toFixed(1)+'%'
   text('powerLabel',run.boost?'冲刺 '+Math.ceil(run.boost)+'s':run.charge>=CHARGE?'登顶冲刺':'电台充能')
   $('magnet').hidden=!run.magnet
@@ -148,9 +178,21 @@ function hud(){
       const hints=touch.matches?['↑  现在上滑','↓  现在下滑','←  左滑变道','双层坡道 · 沿星碟上行']:['↑  现在跳跃','↓  现在滑铲','←  向左变道','双层坡道 · 沿星碟上行']
       if(row.id===3||row.id===2&&run.lane!==-1)hint=hints[row.id]
       if(row.id<2&&run.lane===0){
-        hint=seconds<.59?hints[row.id]:row.id===0?'前方路栏 · 准备跳跃':'前方闸门 · 准备滑铲'
+        const cueAt=row.id===0?.59:.67-((row.feature?.span||.52)+.2)/run.speed
+        hint=seconds<cueAt?hints[row.id]:row.id===0?(row.feature?.type==='low'?specials[row.area].name:'前方路栏')+' · 准备跳跃':(row.feature?.type==='gate'?specials[row.area].name:'前方闸门')+' · 准备滑铲'
         if(row.id===0&&!run.onGround||row.id===1&&run.slide>0)hint=''
       }
+    }
+  }
+  if(mode==='run'&&!run.boost&&run.d>148){
+    const upcoming=run.rows.find(row=>row.d>run.d)
+    const feature=upcoming?.feature
+    if(feature&&!feature.used&&Math.abs(run.x-feature.x)<1.14){
+      const eta=(feature.d-run.d)/run.speed
+      const f=specials[upcoming.area]
+      if(f.action==='wall'&&eta<1.25)hint=upcoming.route>feature.lane?'→  向右变道':'←  向左变道'
+      if(f.action==='low'&&eta<.57&&run.onGround)hint=touch.matches?'↑  现在上滑':'↑  现在跳跃'
+      if(f.action==='gate'&&eta<.65-(feature.span+.2)/run.speed&&!run.slide)hint=touch.matches?'↓  现在下滑':'↓  现在滑铲'
     }
   }
   $('hint').classList.toggle('now',hint.includes('现在'))
@@ -163,14 +205,14 @@ function begin(){
   track.reset()
   track.scene.add(current)
   setMode('run')
-  run=new Run(Math.floor(Math.random()*0xffffffff),notify)
+  run=new Run(Math.floor(Math.random()*0xffffffff),notify,origin)
   run.start()
   acc=0;dead=0;drag=null;prev=performance.now()
   slowFrames=fastFrames=0
   b.classList.remove('fever')
-  putSky(0)
+  putSky(origin)
   hud()
-  showToast('云朵商街  ✦',1.08)
+  showToast(areas[origin]+'  ✦',1.08)
   radio.play()
   radio.fx('play')
   document.activeElement?.blur()
@@ -180,7 +222,7 @@ function home(){
   run=null
   b.classList.remove('fever')
   setMode('home')
-  putSky(0);radio.stop()
+  putSky(origin);radio.stop()
   pick(selected,true)
 }
 function pause(){
@@ -203,12 +245,15 @@ function openPanel(kind){
   const [name,button,msg]={
     pause:['跑酷暂停','继续跑酷',areas[run?.area]+' · '+Math.floor(run?.d||0)+' m'],
     help:['怎么玩','知道了',''],
+    routes:['选择起点','确定起点',''],
     over:['本次播送结束','再跑一次',''],
     asset:['角色载入失败','重新加载','检查网络后再试，也可以关闭弹窗换一位信使。'],
     gpu:['画面暂时不可用','重新加载','请用支持 WebGL 2 的浏览器打开游戏，并开启硬件加速。']
   }[kind]
   text('headline',name);text('primary',button)
   text('notice',msg);$('notice').hidden=!msg
+  $('network').hidden=kind!=='routes'
+  $('panel').classList.toggle('mapOpen',kind==='routes')
   $('manual').hidden=kind!=='help'
   $('result').hidden=kind!=='over'
   $('secondary').hidden=kind!=='pause'&&kind!=='over'
@@ -224,7 +269,8 @@ function openPanel(kind){
     text('meters',Math.floor(run.d)+' m')
     text('discs',run.discs)
     text('combo',run.bestStreak)
-    text('advice',{low:'碰到了路栏，试试在靠近橙色箭头时跳起。',gate:'遇到粉色下箭头时，向下滑过闸门。',wall:'红叉封住了前路，看准空隙左右变道。',deck:'从斜坡的蓝色坡脚跑上高台。',train:'列车会迎面驶来，看到警示灯后提前变道。'}[run.cause])
+    const f=specials.find(v=>v.key===run.cause)
+    text('advice',f?'遇到'+f.name+'时，'+f.move+'。':{low:'碰到了路栏，试试在靠近橙色箭头时跳起。',gate:'遇到粉色下箭头时，向下滑过闸门。',wall:'红叉封住了前路，看准空隙左右变道。',deck:'从斜坡的蓝色坡脚跑上高台。',train:'列车会迎面驶来，看到警示灯后提前变道。'}[run.cause])
   }
   $('primary').focus({preventScroll:true})
 }
@@ -236,6 +282,14 @@ function closePanel(){
   document.activeElement?.blur()
 }
 function confirm(){
+  if(modal==='routes'){
+    origin=pending
+    save('origin',origin)
+    putSky(origin)
+    text('origin',areas[origin])
+    if(direct)history.replaceState(null,'',location.pathname+'?v=5&start='+(origin+1))
+    return closePanel()
+  }
   if(modal==='help')return closePanel()
   if(modal==='pause')return resume()
   if(modal==='asset'){closePanel();return pick(selected)}
@@ -264,7 +318,7 @@ function inputs(){
   $('dismiss').onclick=cancel
   $('primary').onclick=confirm
   $('secondary').onclick=home
-  $('veil').onpointerdown=e=>{if(e.target===$('veil')&&modal==='help')closePanel()}
+  $('veil').onpointerdown=e=>{if(e.target===$('veil')&&['help','routes'].includes(modal))closePanel()}
   const keyMap={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'slide',KeyA:'left',KeyD:'right',KeyW:'jump',KeyS:'slide',Space:'jump'}
   addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return
@@ -355,6 +409,7 @@ function frame(now){
 }
 async function init(){
   setupCast()
+  routeMenu()
   inputs();soundUI();text('best',format(best))
   try{
     renderer=new T.WebGLRenderer({canvas:$('scene'),alpha:true,antialias:true,powerPreference:'high-performance'})

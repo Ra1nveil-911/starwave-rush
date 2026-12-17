@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Run,STEP,LANE,CHARGE} from '../src/run.js'
+import {Run,STEP,LANE,CHARGE,FLIGHT} from '../src/run.js'
 const ticks=(r,n)=>{for(let k=0;k<n;k++)r.step()}
 function practice(){
   const r=new Run(20)
@@ -23,7 +23,7 @@ test('idle, pause, resume, crash and repeat',()=>{
   r.resume()
   ticks(r,600)
   assert.equal(r.state,'over')
-  assert.equal(r.cause,'low')
+  assert.equal(r.cause,'speaker')
   const d=r.d
   r.act('jump')
   ticks(r,100)
@@ -69,9 +69,11 @@ test('shield expires after one collision, magnet and fever cross lanes',()=>{
   const f=practice()
   for(let i=0;i<CHARGE;i++)f.add('disc',0,i*.1,.8)
   f.add('wall',0,5,0,2.96)
+  for(let i=0;i<120&&!f.boost;i++)f.step()
+  assert.equal(f.boost,FLIGHT)
   ticks(f,180)
   assert.ok(f.boost>0&&f.y>2.6&&f.charge===0)
-  ticks(f,600)
+  ticks(f,Math.ceil((FLIGHT+.65)/STEP)-180)
   assert.ok(!f.boost&&f.onGround&&f.safe>0)
 })
 test('ramp rises smoothly, then lands',()=>{

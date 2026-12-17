@@ -1,7 +1,20 @@
 // Fixed-step simulation. Distance is measured along the centerline in metres.
-export const STEP=1/120, LANE=2.72, DISTRICT=360, CHARGE=32
-export const areas=['云朵商街','星糖海湾','霓虹夜市']
-export const labels={low:'起跳',gate:'下滑',wall:'变道',deck:'冲上斜坡'}
+export const STEP=1/120, LANE=2.72, DISTRICT=360, CHARGE=56, FLIGHT=4.5
+export const areas=['云朵商街','星糖海湾','霓虹夜市','樱花邮局','极光冰港','月面乐园']
+export const districtAt=(d,start=0)=>(Math.floor(Math.max(0,d)/DISTRICT)+start)%areas.length
+export const specials=[
+  {key:'speaker',action:'low',name:'弹跳音箱',move:'跳过音箱',span:1.05},
+  {key:'wave',action:'low',name:'翻卷海浪',move:'跳过海浪',span:1.52},
+  {key:'laser',action:'gate',name:'霓虹光栅',move:'下滑穿过',span:1.36},
+  {key:'parcel',action:'wall',name:'速递邮车',move:'沿星碟变道',span:3.34},
+  {key:'crystal',action:'low',name:'破冰尖峰',move:'跳过冰峰',span:1.14},
+  {key:'saucer',action:'gate',name:'低空飞碟',move:'滑过飞碟',span:1.73}
+]
+export function movingX(o,d){
+  if(o.special!=='parcel')return o.x
+  const t=clamp((o.d-d)/speedAt(o.d)/1.48,0,1)
+  return o.x+o.side*t*t*(3-2*t)*2.92
+}
 export const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 export function random(seed) {
   let state=seed|0
@@ -25,7 +38,7 @@ export function topOf(o,d){
 // towards that point at 60 percent of the runner's current speed.
 export const front=(o,d)=>o.type==='train'?o.d+(o.d-d)*.6:o.d
 export class Run {
-  constructor(seed=Date.now(),notify=()=>{}){
+  constructor(seed=Date.now(),notify=()=>{},start=0){
     this.seed=seed
     this.rnd=random(seed)
     this.notify=notify
@@ -37,7 +50,9 @@ export class Run {
     this.slide=this.queue=this.grace=this.landing=0
     this.boost=this.magnet=this.shield=this.safe=0
     this.discs=this.bonus=this.streak=this.charge=this.bestStreak=0
-    this.area=this.shifts=this.sequence=0
+    this.startArea=this.area=start
+    this.shifts=this.sequence=0
+    this.previousFeature=-5
     this.rowD=41
     this.route=0
     this.items=[]
@@ -101,15 +116,36 @@ export class Run {
       if(id%10===8)gift='star'
       if(id%18===10)gift='shield'
     }
+    const area=districtAt(d,this.startArea)
+    const theme=specials[area]
+    const feature=!express&&action!=='deck'&&(id===0&&theme.action==='low'||id===1&&theme.action==='gate'||id>3&&id-this.previousFeature>=3)
+    if(feature){
+      this.previousFeature=id
+      if(theme.action==='wall'){
+        if(route===prev)route=prev===0?(id%2?1:-1):0
+        action='free'
+        kinds[prev+1]='wall'
+      }else action=theme.action
+    }
+    const introParcel=area===3&&id===0
+    if(introParcel)kinds[2]='wall'
+    // A delivery van entering the centre from an outer lane needs room to turn.
+    if(feature&&theme.action==='wall'&&prev===0)kinds[1-route]='free'
     kinds[route+1]=action
     const span=18.6+(levels-1)*PITCH
-    const row={id,d,route,action,kinds,levels,express}
+    const row={id,d,route,action,kinds,levels,express,area}
     this.rows.push(row)
     for(let l of lanes){
       const type=kinds[l+1]
       if(type==='free')continue
       const o=this.add(type,l,d,0,type==='deck'?span:type==='train'?14.7:type==='wall'?2.96:type==='low'?.42:.52)
       o.row=id
+      if((feature&&l===(theme.action==='wall'?prev:route))||(introParcel&&l===1)){
+        o.special=theme.key
+        o.span=theme.span
+        o.side=l===0?-route:l
+        row.feature=o
+      }
       if(type==='deck')o.levels=levels
     }
     const interval=vel*(1.68-.55*level+r()*.23)
@@ -189,7 +225,7 @@ export class Run {
   releaseCharge(){
     if(this.charge<CHARGE)return
     if(this.items.some(o=>o.type==='deck'&&o.levels===2&&Math.abs(this.x-o.x)<1.23&&this.d>=o.d-4&&this.d<o.d+PITCH+SLOPE+3.5))return
-    this.boost=5.4
+    this.boost=FLIGHT
     this.charge=0
     this.slide=this.vy=this.queue=0
     this.notify('fever')
@@ -204,7 +240,7 @@ export class Run {
       this.notify('break',o)
     }else{
       this.state='over'
-      this.cause=o.type
+      this.cause=o.special||o.type
       this.notify('over',o)
     }
   }
@@ -222,7 +258,7 @@ export class Run {
     this.d+=dt*this.speed
     if(this.charge>=CHARGE)this.releaseCharge()
     this.swing+=dt*(11+this.speed*.27)
-    const area=Math.floor(this.d/DISTRICT)%3
+    const area=districtAt(this.d,this.startArea)
     if(this.area!==area){this.area=area;this.notify('area',area)}
     const dx=this.lane*LANE-this.x
     const move=dt*(14.8+this.speed*.21)
@@ -258,7 +294,11 @@ export class Run {
     }
     for(const o of this.items){
       if(o.used||o.type==='deck')continue
-      const dz=front(o,this.d)-this.d,ax=Math.abs(o.x-this.x)
+      const dz=front(o,this.d)-this.d,ax=Math.abs(movingX(o,this.d)-this.x)
+      if(o.special&&!o.warned&&dz<this.speed*1.25&&dz>0){
+        o.warned=true
+        if(!this.boost&&o.row>3)this.notify('feature',o)
+      }
       if(o.type==='train'&&!o.warned&&dz<this.speed*1.6*(o.row===2?1.46:1.92)&&dz>0){
         o.warned=true
         const row=this.rows.find(v=>v.id===o.row)
