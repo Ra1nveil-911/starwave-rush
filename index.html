@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#93bcff">
+<meta name="description" content="星轨电台 Starwave Rush，五位信使的云端跑酷。沿着星碟的轨迹穿过商街、海湾和霓虹夜市。">
+<title>星轨电台 · Starwave Rush</title>
+<link rel="icon" href="./assets/icon.svg">
+<link rel="preload" href="./assets/sky0.webp" as="image">
+<link rel="preload" href="./assets/fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./app.js"></script>
+</head>
+<body data-screen="home">
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <symbol id="sound" viewBox="0 0 32 32"><path d="M4 12h5l7-6v20l-7-6H4Z" fill="currentColor"/><path d="M21 11q5 5 0 10M25 6q10 10 0 20" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"/></symbol>
+  <symbol id="mute" viewBox="0 0 32 32"><path d="M4 12h5l7-6v20l-7-6H4Z" fill="currentColor"/><path d="m21 12 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"/></symbol>
+  <symbol id="pause" viewBox="0 0 32 32"><path d="M10 7v18M22 7v18" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></symbol>
+  <symbol id="help" viewBox="0 0 32 32"><path d="M9 11c0-9 15-9 15-.5 0 5.5-8 4.8-8 9M16 26h.1" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="heart" viewBox="0 0 32 32"><path d="M16 28 5 17C-4 6 10-2 16 8 22-2 36 6 27 17Z" fill="currentColor"/></symbol>
+  <symbol id="go" viewBox="0 0 32 32"><path d="M6 6Q6 1 11 4L28 14Q32 16 28 19L11 29Q6 32 6 26Z" fill="currentColor"/></symbol>
+  <symbol id="close" viewBox="0 0 32 32"><path d="M8 8 24 24M8 24 24 8" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="star" viewBox="0 0 32 32"><path d="m16 2 4.7 9.1 10.1 1.4-7.4 7.2 1.8 10L16 25l-9.2 4.7 1.8-10-7.4-7.2 10.1-1.4Z" fill="currentColor" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="right" viewBox="0 0 32 32"><path d="m11 5 11 11-11 11" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="cup" viewBox="0 0 38 36"><path d="M11 7H3q0 12 12 13m12-13h8q0 12-12 13M19 22v7m-6 2h12" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/><path d="M8 3h22q0 20-11 20T8 3" fill="currentColor"/><path d="m19 6 2 4 5 1-4 3 1 4-4-2-4 2 1-4-4-3 5-1Z" fill="#fff"/></symbol>
+  <symbol id="note" viewBox="0 0 64 64"><path d="M24 47V17L55 8v32M24 26l31-9" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="16" cy="49" rx="12" ry="9" transform="rotate(-23 16 49)" fill="currentColor"/><ellipse cx="47" cy="41" rx="12" ry="9" transform="rotate(-23 47 41)" fill="currentColor"/></symbol>
+ </defs>
+</svg>
+<div id="skies" aria-hidden="true"><div class="sky s0"></div><div class="sky s1"></div><div class="sky s2"></div></div>
+<canvas id="scene" aria-label="星轨电台 3D 跑道"></canvas>
+<section id="home" aria-label="选择角色">
+  <div class="recordStat"><svg><use href="#cup"/></svg><div><small>最高分</small><b id="best">0</b></div></div>
+  <div id="cast">
+    <div class="halo"></div>
+    <div class="orbit ring-a"></div><div class="orbit ring-b"></div>
+    <div class="sticker love"><svg><use href="#heart"/></svg></div>
+    <div class="sticker music"><svg><use href="#note"/></svg></div>
+    <div class="sticker gem"><svg><use href="#star"/></svg></div>
+    <b class="shine a">✦</b><b class="shine b">✦</b><b class="shine c">✦</b>
+    <div class="identify">
+      <button id="prev" class="turn" aria-label="上一位信使"><svg><use href="#right"/></svg></button>
+      <div id="nametag" aria-live="polite"><span class="pin"><svg><use href="#heart"/></svg></span><b id="en">Lumi</b><span id="cn">露米</span></div>
+      <button id="next" class="turn" aria-label="下一位信使"><svg><use href="#right"/></svg></button>
+    </div>
+  </div>
+  <div class="menu">
+    <h1><img src="./assets/title.svg" class="titleArt" alt="Starwave Rush"><span class="station"><i></i>星轨电台<i></i></span></h1>
+    <div class="pick">
+      <div class="pickTitle"><i></i>选择信使<i></i></div>
+      <div id="faces" role="group" aria-label="五位信使"></div>
+      <button id="start" class="action" disabled><svg><use href="#go"/></svg><span id="startText">正在载入</span><span class="speed"><svg><use href="#right"/></svg><svg><use href="#right"/></svg></span></button>
+    </div>
+  </div>
+  <div class="controls keys"><span><kbd>←</kbd><kbd>→</kbd> 变道</span><span><kbd>↑</kbd> 跳跃</span><span><kbd>↓</kbd> 下滑</span><span><kbd>空格</kbd> 开始</span></div>
+  <div class="controls touch">左右滑动变道 · 上滑跳跃 · 下滑滑铲</div>
+</section>
+<div id="hud" hidden>
+  <div id="scores"><b id="score">0</b><span id="distance">0 m</span></div>
+  <div id="power"><div class="count"><span class="coin"><svg><use href="#star"/></svg></span><b id="collected">0</b></div><div class="meter"><div id="bar"></div></div><small id="powerLabel">电台充能</small></div>
+  <div id="zone"></div><div id="buffs"><span id="shield" hidden>护盾</span><span id="magnet" hidden></span><span id="streak" hidden></span></div>
+  <div id="hint"></div>
+  <div id="cue" role="status" aria-live="polite"></div>
+  <div id="zoom"></div>
+</div>
+<div id="utilities">
+ <button id="audio" aria-label="关闭声音" class="round"><svg><use href="#sound"/></svg></button>
+ <button id="guide" aria-label="玩法说明" class="round"><svg><use href="#help"/></svg></button>
+ <button id="hold" aria-label="暂停" class="round" hidden><svg><use href="#pause"/></svg></button>
+</div>
+<div id="veil" hidden>
+  <section id="panel" role="dialog" aria-modal="true" aria-labelledby="headline">
+    <button class="round" id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
+    <div class="badge"><img src="./assets/icon.svg" alt=""></div>
+    <h2 id="headline"></h2>
+    <div id="manual" hidden>
+      <div class="how"><kbd>← →</kbd><strong>左右滑动</strong><span>变道避开红叉</span></div>
+      <div class="how"><kbd>↑</kbd><strong>向上滑</strong><span>跳过橙色路栏</span></div>
+      <div class="how"><kbd>↓</kbd><strong>向下滑</strong><span>滑过粉色闸门</span></div>
+      <p>沿星碟指引前进，收集 32 枚自动腾空冲刺。蓝色护盾抵挡一次撞击，粉色磁铁能吸取邻道星碟。</p>
+      <p class="muted">空格跳跃 · Esc 暂停或继续 · 碰撞后可重试</p>
+    </div>
+    <div id="result" hidden>
+      <small id="record">本局得分</small>
+      <strong id="finalScore">0</strong>
+      <div class="totals"><span><b id="meters"></b>距离</span><span><b id="discs"></b>星碟</span><span><b id="combo"></b>最高连击</span></div>
+      <p id="advice"></p>
+    </div>
+    <p id="notice" hidden></p>
+    <button id="primary" class="action"></button>
+    <button id="secondary" hidden>返回选人</button>
+  </section>
+</div>
+<noscript>请启用 JavaScript 后再进入星轨电台。</noscript>
+</body>
+</html>

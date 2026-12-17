@@ -1,0 +1,6 @@
+{
+  "name":"starwave-rush","private":true,"type":"module","version":"1.0.0",
+  "scripts":{"test":"node --test tests/*.test.js","build":"esbuild src/main.js --bundle --target=chrome100,safari16,firefox110 --legal-comments=none --minify --outfile=app.js"},
+  "dependencies":{"three":"0.181.2"},
+  "devDependencies":{"esbuild":"0.27.2"}
+}
